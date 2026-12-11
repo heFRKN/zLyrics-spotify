@@ -45,11 +45,16 @@ Spotify'ın [spotify.com](https://www.spotify.com/download) sürümü gerekir (M
 ---
 
 <details>
-<summary><b>Spotify güncellendi, tema gitti</b></summary>
+<summary><b>Spotifast (Rust İstemcisi) Hakkında</b></summary>
 
 <br>
 
-Kurulum komutunu tekrar çalıştırın, hepsi bu.
+zLyrics'in bağımsız masaüstü sürümü, açık kaynaklı [Spotifast](https://github.com/crmne/spotifast) (Carmine Paolino, MIT Lisansı) tabanlıdır. Spotify uygulamasını yamalayan Spicetify sürümünden farklı olarak doğrudan kendi penceresinde çalışır; bu nedenle Spotify güncellemelerinden etkilenmez.
+
+```powershell
+cd spotifast
+cargo run --release
+```
 
 </details>
 
