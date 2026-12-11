@@ -172,23 +172,21 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(12, 12)),
         );
     let response = panel.show(ui, |ui| {
-        if let Some(now) = app.now_playing()
-            && let Some(url) = preferred_backdrop_art(&now)
-            && let Some(texture) = app.images.texture_for(ui.ctx(), url)
+        let art = app
+            .now_playing()
+            .and_then(|now| preferred_backdrop_art(now.art_small, now.art_url));
+        if let Some(texture) = app
+            .lyrics_backdrop
+            .texture(ui.ctx(), app.backend.art(), art.as_deref())
         {
             let rect = ui.max_rect();
-            let uv = cover_uv(rect.size(), texture.size_vec2());
-            ui.painter().image(
+            let uv = cover_uv(rect.size(), texture.resolution_vec2());
+            ui.painter().with_clip_rect(rect).add(shaded_image(
                 texture.id(),
                 rect,
                 uv,
-                Color32::from_white_alpha(95),
-            );
-            ui.painter().rect_filled(
-                rect,
-                0.0,
-                Color32::from_black_alpha(135),
-            );
+                Color32::from_gray(115),
+            ));
         }
         let window_controls = super::window_controls_reservation(
             ui.ctx(),
