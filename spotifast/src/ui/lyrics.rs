@@ -175,17 +175,18 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
         let art = app
             .now_playing()
             .and_then(|now| preferred_backdrop_art(now.art_small, now.art_url));
-        if let Some(texture) = app
+        let image = app
             .lyrics_backdrop
             .texture(ui.ctx(), app.backend.art(), art.as_deref())
-        {
+            .map(|texture| (texture.id(), texture.resolution_vec2()));
+        if let Some((texture, size)) = image {
             let rect = ui.max_rect();
-            let uv = cover_uv(rect.size(), texture.resolution_vec2());
+            let uv = cover_uv(rect.size(), size);
             ui.painter().with_clip_rect(rect).add(shaded_image(
-                texture.id(),
+                texture,
                 rect,
                 uv,
-                Color32::from_gray(115),
+                [Color32::from_gray(120), Color32::from_gray(75)],
             ));
         }
         let window_controls = super::window_controls_reservation(
