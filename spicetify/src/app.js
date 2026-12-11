@@ -175,6 +175,15 @@ function nkMain() {
   const blobsEl = root.querySelector('.nk-blobs');
   const coverImg = root.querySelector('.nk-cover img');
   const seekFill = root.querySelector('.nk-bar.seek .nk-fill');
+  const curTimeEl = root.querySelector('.nk-t.cur');
+  const durTimeEl = root.querySelector('.nk-t.dur');
+  const nextCardEl = root.querySelector('.nk-next');
+  const volFillEl = root.querySelector('.nk-bar.vol .nk-fill');
+  const shufBtn = root.querySelector('[data-a="shuffle"]');
+  const repBtn = root.querySelector('[data-a="repeat"]');
+  const heartBtn = root.querySelector('[data-a="heart"]');
+  const muteBtn = root.querySelector('[data-a="mute"]');
+  const kbImgEl = root.querySelector('.nk-kb');
   const L = {};
   root.querySelectorAll('[data-l]').forEach((n) => (L[n.dataset.l] = n));
 
@@ -539,7 +548,7 @@ function nkMain() {
       if (!res?.synced && !res?.plain && !res?.instrumental) res = (await openLyrics(m).catch(() => null)) || res;
       res = res || { synced: false };
       S.cache.set(m.uri, res);
-      if (S.cache.size > 40) S.cache.delete(S.cache.keys().next().value); // bellek: en eski 40'ı tut
+      if (S.cache.size > 20) S.cache.delete(S.cache.keys().next().value); // bellek: en eski 20'yi tut
     }
     // zamanı olmayan sözler: ses analizinden tahmini senkron (bir kez hesaplanıp önbellekte kalır)
     if (!res.synced && res.plain && !res.instrumental && studio.cfg.autosync && res.est === undefined) {
@@ -592,7 +601,7 @@ function nkMain() {
         if (r.src === tl) r = await gtx(src, (tl = tl === 'tr' ? 'en' : 'tr'));
         trs = r.text.split('\n').map((x) => x.trim());
         S.trCache.set(uri, trs);
-        if (S.trCache.size > 40) S.trCache.delete(S.trCache.keys().next().value);
+        if (S.trCache.size > 20) S.trCache.delete(S.trCache.keys().next().value);
       } catch {
         toast('Çeviri alınamadı');
         return;
@@ -840,6 +849,7 @@ function nkMain() {
     const label = b?.getAttribute('aria-label');
     if (!b || !label) return;
     npvTried.add(uri);
+    if (npvTried.size > 60) npvTried.delete(npvTried.values().next().value);
     const open = [...document.querySelectorAll('aside')].some((a) => a.getAttribute('aria-label') === label);
     if (!open) b.click();
   }
@@ -927,6 +937,9 @@ function nkMain() {
         root.classList.add('asleep');
         Object.values(R).forEach((r) => r.mount(null));
         L.plain.textContent = '';
+        kbImgEl.removeAttribute('src');
+        if (vidSrc) { vidEl.srcObject?.getTracks().forEach((t) => t.stop()); vidEl.srcObject = null; vidSrc = null; vidKey = ''; }
+        S.nextShownFor = null;
         S.prep = null;
         S.lyr = null;
         S.uri = null;
@@ -1167,12 +1180,20 @@ function nkMain() {
     c.addEventListener('pointerenter', () => (over = true));
     c.addEventListener('pointerleave', () => { over = false; poke(); });
   });
+  let mxRaf = 0, mxPending = null;
   root.addEventListener('pointermove', (e) => {
     const g = e.target.closest?.('.nk-glass');
     if (!g) return;
-    const r = g.getBoundingClientRect();
-    g.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    g.style.setProperty('--my', `${e.clientY - r.top}px`);
+    mxPending = { g, x: e.clientX, y: e.clientY };
+    if (mxRaf) return;
+    mxRaf = requestAnimationFrame(() => {
+      mxRaf = 0;
+      const p = mxPending;
+      if (!p || !p.g.isConnected) return;
+      const r = p.g.getBoundingClientRect();
+      p.g.style.setProperty('--mx', `${p.x - r.left}px`);
+      p.g.style.setProperty('--my', `${p.y - r.top}px`);
+    });
   }, { passive: true });
 
   // klavye: tam ekranda her şey bizim; panel içindeyken sadece bize ait tuşlar
@@ -1344,7 +1365,7 @@ function nkMain() {
   setMode(S.mode);
 
   /* ───────────── döngü */
-  let lastSec = -1, lastState = 0, lastSeek = '', shownVol = -1;
+  let lastSec = -1, lastDur = -1, lastState = 0, lastSeek = '', shownVol = -1;
   // Döngü yalnızca söz ekranı açıkken döner. Ekran tazelemesine kilitli değil: 180 Hz monitörde her
   // kare Spotify'a ~1 ms + ekran kartı süreci ~1.5 ms ekliyordu. Kelime dolumu/kaydırma 60 Hz'de aynı
   // görünür; Odak kelime sınırlarını 30 Hz'de yakalar; duraklatılmış ve hareketsizken 4 Hz.
@@ -1395,42 +1416,43 @@ function nkMain() {
     const sec = Math.floor(shown);
     if (sec !== lastSec) {
       lastSec = sec;
-      q('.nk-t.cur').textContent = fmt(shown);
-      q('.nk-t.dur').textContent = fmt(dur);
+      curTimeEl.textContent = fmt(shown);
+    }
+    if (dur !== lastDur) {
+      lastDur = dur;
+      durTimeEl.textContent = fmt(dur);
     }
 
     // sıradaki parça kartı
     const left = dur - t;
     const nx = Spicetify.Queue?.nextTracks?.[0]?.contextTrack?.metadata;
-    const card = q('.nk-next');
     if (nx && dur && left < 14 && left > 1.2) {
       if (S.nextShownFor !== S.uri) {
         S.nextShownFor = S.uri;
-        card.querySelector('img').src = img(nx.image_url || nx.image_large_url);
-        card.querySelector('b').textContent = nx.title || '';
-        card.querySelector('span').textContent = nx.artist_name || '';
+        nextCardEl.querySelector('img').src = img(nx.image_url || nx.image_large_url);
+        nextCardEl.querySelector('b').textContent = nx.title || '';
+        nextCardEl.querySelector('span').textContent = nx.artist_name || '';
       }
-      card.classList.add('show');
-    } else card.classList.remove('show');
+      nextCardEl.classList.add('show');
+    } else nextCardEl.classList.remove('show');
 
     // düşük frekanslı durumlar
     if (now - lastState > 400) {
       lastState = now;
       syncBeat(); // ileri/geri sarmada nabız animasyonu kayarsa hizala
       coverVids(); // yeni parçanın arkada açılan videosu
-      q('[data-a="shuffle"]').classList.toggle('on', !!safe(() => P.getShuffle(), false));
+      shufBtn.classList.toggle('on', !!safe(() => P.getShuffle(), false));
       const rep = safe(() => P.getRepeat(), 0);
-      q('[data-a="repeat"]').classList.toggle('on', rep > 0);
-      q('[data-a="repeat"]').classList.toggle('one', rep === 2);
+      repBtn.classList.toggle('on', rep > 0);
+      repBtn.classList.toggle('one', rep === 2);
       const h = !!safe(() => P.getHeart(), false);
-      const hb = q('[data-a="heart"]');
-      if (hb.classList.contains('on') !== h) { hb.classList.toggle('on', h); hb.innerHTML = h ? SVG.heartOn : SVG.heart; }
+      if (heartBtn.classList.contains('on') !== h) { heartBtn.classList.toggle('on', h); heartBtn.innerHTML = h ? SVG.heartOn : SVG.heart; }
       const v = safe(() => P.getVolume(), 1);
       if (v !== shownVol) {
         // simgeyi yalnızca sessiz <-> sesli değişince yeniden kur (her 400 ms SVG yeniden yaratılıyordu)
-        if ((v > 0) !== (shownVol > 0) || shownVol < 0) q('[data-a="mute"]').innerHTML = v > 0 ? SVG.vol : SVG.mute;
+        if ((v > 0) !== (shownVol > 0) || shownVol < 0) muteBtn.innerHTML = v > 0 ? SVG.vol : SVG.mute;
         shownVol = v;
-        q('.nk-bar.vol .nk-fill').style.transform = `scaleX(${v})`;
+        volFillEl.style.transform = `scaleX(${v})`;
       }
     }
   }

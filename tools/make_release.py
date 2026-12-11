@@ -43,7 +43,7 @@ with open(inst_path, "w", encoding="utf-8") as f:
 
 out = os.path.join(ROOT, "release")
 shutil.rmtree(out, ignore_errors=True)
-os.makedirs(out)
+os.makedirs(out, exist_ok=True)
 for name, rel in FILES.items():
     shutil.copy(os.path.join(ROOT, rel), os.path.join(out, name))
 # zip'teki kopya BOM'lu: Windows PowerShell 5.1 "-File" ile Türkçe karakterleri ancak böyle doğru okur

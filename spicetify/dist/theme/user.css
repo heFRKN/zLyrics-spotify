@@ -134,23 +134,11 @@ html.nk-still #nk-ambient canvas.g { animation: none; }
   position: relative;
   background: var(--nk-glass) !important;
   border-radius: var(--nk-r) !important;
+  border: 1px solid rgba(255, 255, 255, calc(.09 * var(--nk-rim-a))) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .11),
-    inset 0 0 0 1px var(--nk-rim),
-    0 30px 70px -30px rgba(0, 0, 0, calc(.95 * var(--nk-shadow-a)));
+    inset 0 1px 0 rgba(255, 255, 255, calc(.2 * var(--nk-rim-a))),
+    0 24px 56px -28px rgba(0, 0, 0, calc(.92 * var(--nk-shadow-a)));
   overflow: hidden;
-}
-#Desktop_LeftSidebar_Id::after,
-#main-view::after,
-#Desktop_PanelContainer_Id::after {
-  content: "";
-  position: absolute; inset: 0; z-index: 2;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, calc(.46 * var(--nk-rim-a))), rgba(255, 255, 255, calc(.07 * var(--nk-rim-a))) 28%, transparent 55%, rgba(255, 255, 255, calc(.13 * var(--nk-rim-a))));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  pointer-events: none;
 }
 #Desktop_LeftSidebar_Id nav,
 #Desktop_LeftSidebar_Id nav > div,
@@ -173,7 +161,7 @@ html.nk-still #nk-ambient canvas.g { animation: none; }
 .main-actionBarBackground-background { opacity: .6; }
 .main-actionBarBackground-background { -webkit-mask-image: linear-gradient(180deg, #000, transparent); }
 .main-entityHeader-overlay { background: linear-gradient(transparent 0, rgba(0, 0, 0, .35)) !important; }
-.main-topBar-background { background-color: rgba(14, 14, 17, .6) !important; backdrop-filter: blur(24px) saturate(160%); }
+.main-topBar-background { background: linear-gradient(180deg, rgba(12, 12, 16, .92), rgba(12, 12, 16, .78)) !important; }
 
 /* ── sayfa geçişleri
    Animasyon YOK: sayfa, Spotify çizdiği ilk karede tam görünür. Eskiden 0.25 sn'lik bir belirme vardı;
@@ -250,17 +238,54 @@ html.nk-still #nk-ambient canvas.g { animation: none; }
 .view-homeShortcutsGrid-shortcut:hover { background: rgba(255, 255, 255, .1) !important; transform: translateY(-2px); }
 /* Resim kutunun tam yüksekliğinde kalır, yalnızca görsel olarak %80'e iner: kutu 48 de olsa 80 de olsa
    dört kenarda eşit boşluk (dolgu vermek kutuyu taşırıp yazıyı kaydırıyordu). */
-.view-homeShortcutsGrid-imageHolder { padding: 0 !important; }
+.view-homeShortcutsGrid-imageHolder { padding: 0 !important; flex-shrink: 0; }
 .view-homeShortcutsGrid-imageWrapper { background: transparent !important; scale: .8; }
 .view-homeShortcutsGrid-imageWrapper,
 .view-homeShortcutsGrid-imageWrapper img,
 .view-homeShortcutsGrid-imageContainer img { border-radius: calc(var(--nk-r) * .42) !important; overflow: hidden; }
-.view-homeShortcutsGrid-main { padding-left: 4px; }
+.view-homeShortcutsGrid-main { padding: 0 12px 0 4px !important; min-width: 0 !important; gap: 8px; }
+.view-homeShortcutsGrid-main > *:first-child { min-width: 0 !important; overflow: hidden !important; }
+.view-homeShortcutsGrid-shortcut .main-playButton-PlayButton,
+.view-homeShortcutsGrid-shortcut [class*="PlayButtonContainer"],
+.view-homeShortcutsGrid-shortcut [class*="playButton"] {
+  flex-shrink: 0;
+  opacity: 0 !important;
+  pointer-events: none;
+  transform: scale(.86);
+  transition: opacity .18s var(--nk-ease), transform .25s var(--nk-spring) !important;
+}
+.view-homeShortcutsGrid-shortcut:hover .main-playButton-PlayButton,
+.view-homeShortcutsGrid-shortcut:hover [class*="PlayButtonContainer"],
+.view-homeShortcutsGrid-shortcut:hover [class*="playButton"],
+.view-homeShortcutsGrid-shortcut:focus-within .main-playButton-PlayButton,
+.view-homeShortcutsGrid-shortcut:focus-within [class*="PlayButtonContainer"],
+.view-homeShortcutsGrid-shortcut:focus-within [class*="playButton"],
+.view-homeShortcutsGrid-shortcut[data-playing="true"] .main-playButton-PlayButton,
+.view-homeShortcutsGrid-shortcut:has([aria-label*="Duraklat"]) [class*="playButton"],
+.view-homeShortcutsGrid-shortcut:has([aria-label*="Pause"]) [class*="playButton"] {
+  opacity: 1 !important;
+  pointer-events: auto;
+  transform: scale(1);
+}
 [data-testid="shortcut-background"] { border-radius: inherit !important; opacity: .35; }
 
-.main-entityHeader-image, .main-entityHeader-imagePlaceholder {
+.main-entityHeader-imageContainer,
+.main-entityHeader-image,
+.main-entityHeader-imagePlaceholder {
   border-radius: calc(var(--nk-r) * .86) !important;
-  box-shadow: 0 40px 70px -24px rgba(0, 0, 0, .95), 0 0 100px -30px var(--nk-a60) !important;
+  overflow: hidden !important;
+}
+.main-entityHeader-image, .main-entityHeader-imagePlaceholder {
+  box-shadow: 0 32px 56px -24px rgba(0, 0, 0, .95), 0 0 80px -30px var(--nk-a60) !important;
+}
+.main-entityHeader-imageContainer [class*="overlay"],
+.main-entityHeader-imageContainer [class*="editImage"],
+.main-entityHeader-imageContainer [class*="Overlay"],
+.main-entityHeader-imagePlaceholder [class*="overlay"],
+.main-entityHeader-imagePlaceholder [class*="editImage"],
+.main-editImageButton-overlay,
+[data-testid="entity-header-image"] [class*="overlay"] {
+  border-radius: inherit !important;
 }
 
 /* ── şarkı listeleri */
@@ -269,17 +294,20 @@ html.nk-still #nk-ambient canvas.g { animation: none; }
 .main-trackList-trackListRow[aria-selected="true"],
 .main-trackList-selected { background: var(--nk-a30) !important; }
 .main-trackList-playingIcon, .main-trackList-rowTitle[data-is-playing="true"] { color: var(--nk-accent-hi) !important; }
-.main-trackList-trackListHeaderStuck { background: rgba(14, 14, 17, .7) !important; backdrop-filter: blur(24px) saturate(160%); }
+.main-trackList-trackListHeaderStuck { background: rgba(12, 12, 16, .9) !important; }
 
-button[data-testid="play-button"] > span,
-.main-playButton-PlayButton button {
+.main-actionBar-ActionBar button[data-testid="play-button"] > span,
+.main-entityHeader-header button[data-testid="play-button"] > span,
+.main-playButton-PlayButton button > span {
   background-color: var(--nk-accent) !important;
   color: #fff !important;
-  box-shadow: 0 10px 30px -8px var(--nk-a60), inset 0 1px 0 rgba(255, 255, 255, .25) !important;
+  box-shadow: 0 10px 26px -8px var(--nk-a60), inset 0 1px 0 rgba(255, 255, 255, .25) !important;
 }
-button[data-testid="play-button"] { transition: transform .5s var(--nk-spring) !important; }
+button[data-testid="play-button"] { transition: transform .35s var(--nk-spring) !important; }
 button[data-testid="play-button"]:hover { transform: scale(1.07); }
-button[data-testid="play-button"] svg { fill: #fff !important; }
+.main-actionBar-ActionBar button[data-testid="play-button"] svg,
+.main-entityHeader-header button[data-testid="play-button"] svg,
+.main-playButton-PlayButton button > span svg { fill: currentColor !important; }
 
 /* ── sol kitaplık */
 #Desktop_LeftSidebar_Id [role="row"] > div,

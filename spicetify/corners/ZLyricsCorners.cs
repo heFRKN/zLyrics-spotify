@@ -44,6 +44,7 @@ static class ZLyricsCorners
     [DllImport("user32")] static extern IntPtr DispatchMessage(ref MSG m);
     [DllImport("user32")] static extern bool PostThreadMessage(uint tid, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32")] static extern IntPtr SetTimer(IntPtr h, IntPtr id, uint ms, IntPtr proc);
+    [DllImport("user32")] static extern bool KillTimer(IntPtr h, IntPtr id);
     [DllImport("kernel32")] static extern uint GetCurrentThreadId();
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32")] static extern bool IsZoomed(IntPtr h);
@@ -70,6 +71,7 @@ static class ZLyricsCorners
     const uint EVENT_SYSTEM_FOREGROUND = 0x0003, EVENT_SYSTEM_MINIMIZEEND = 0x0017;
     const uint EVENT_OBJECT_SHOW = 0x8002, EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
     const uint WINEVENT_OUTOFCONTEXT = 0, WM_TIMER = 0x0113, WM_APP_RADIUS = 0x8001;
+    const int TIMER_BACKUP = 1, TIMER_HEAL = 2;
     const int DWMWA_NCRENDERING_POLICY = 2, DWMWA_CORNER = 33, DWMWA_BORDER = 34, DWMWA_BACKDROP = 38;
 
     static readonly string Dir = AppDomain.CurrentDomain.BaseDirectory;
@@ -80,6 +82,8 @@ static class ZLyricsCorners
     static uint hookedPid;
     static IntPtr hook1 = IntPtr.Zero, hook2 = IntPtr.Zero;
     static string lastSig = "";
+    static bool wasWant = false;
+    static int healBurst = 0;
     static readonly WinEventProc Proc = OnWinEvent; // GC'ye karşı tutulur
 
     static void Main()
@@ -91,13 +95,24 @@ static class ZLyricsCorners
             mainThread = GetCurrentThreadId();
             radius = ReadRadius();
             new Thread(Listen) { IsBackground = true }.Start();
-            SetTimer(IntPtr.Zero, IntPtr.Zero, 5000, IntPtr.Zero); // yedek kontrol
+            SetTimer(IntPtr.Zero, (IntPtr)TIMER_BACKUP, 2000, IntPtr.Zero); // yedek kontrol
             Rescan();
 
             MSG m;
             while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
             {
-                if (m.message == WM_TIMER) { Rescan(); Apply(true); Trim(); }
+                if (m.message == WM_TIMER)
+                {
+                    if ((int)m.wParam == TIMER_HEAL)
+                    {
+                        Apply(true);
+                        if (--healBurst <= 0) KillTimer(IntPtr.Zero, (IntPtr)TIMER_HEAL);
+                    }
+                    else
+                    {
+                        Rescan(); Apply(true); Trim();
+                    }
+                }
                 else if (m.message == WM_APP_RADIUS) { radius = (int)m.wParam; lastSig = ""; Apply(true); }
                 TranslateMessage(ref m);
                 DispatchMessage(ref m);
@@ -123,9 +138,9 @@ static class ZLyricsCorners
     // silinmez: Windows'un bekleme listesine geçer, Spotify dokunursa diskten okumadan geri gelir.
     // Bıraktıktan sonra bellek yine eşiği aşıyorsa (gerçekten kullanılıyor demektir) aralık 10 dakikaya
     // kadar katlanır; boşuna tekrar tekrar bırakılmaz.
-    const long TrimOverBytes = 300L << 20;
+    const long TrimOverBytes = 180L << 20;
     static bool trimOn = true;
-    static int trimWait = 30;
+    static int trimWait = 20;
     static DateTime trimLast = DateTime.MinValue;
 
     static void Trim()
@@ -144,11 +159,11 @@ static class ZLyricsCorners
                 if ((uint)p.Id == fg) return; // kullanılıyor: dokunma
                 try { sum += p.WorkingSet64; } catch { }
             }
-            if (sum < TrimOverBytes) { trimWait = 30; return; }
+            if (sum < TrimOverBytes) { trimWait = 20; return; }
             if ((DateTime.UtcNow - trimLast).TotalSeconds < trimWait) return;
             foreach (var p in ps) { try { EmptyWorkingSet(p.Handle); } catch { } }
             trimLast = DateTime.UtcNow;
-            trimWait = Math.Min(trimWait * 2, 600);
+            trimWait = Math.Min(trimWait * 2, 120);
             try { using (var me = Process.GetCurrentProcess()) EmptyWorkingSet(me.Handle); } catch { }
         }
         catch { }
@@ -200,13 +215,20 @@ static class ZLyricsCorners
         catch { }
     }
 
+    static void ScheduleHeal()
+    {
+        healBurst = 8;
+        SetTimer(IntPtr.Zero, (IntPtr)TIMER_HEAL, 150, IntPtr.Zero);
+    }
+
     static void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
     {
         if (idObject != 0) return; // yalnızca pencerenin kendisi (imleç vb. değil)
         if (!IsMain(win)) { win = IntPtr.Zero; Rescan(); return; }
         if (hwnd != win) return;
-        // öne gelince Chromium Mica / çerçeveyi geri açabiliyor: tam kontrol; taşıma/boyutta yalnızca boyut değiştiyse
-        Apply(ev == EVENT_SYSTEM_FOREGROUND || ev == EVENT_SYSTEM_MINIMIZEEND || ev == EVENT_OBJECT_SHOW);
+        // öne gelince veya tam ekrandan dönünce Chromium çerçeveyi geri açabiliyor: tam kontrol
+        bool heal = ev == EVENT_SYSTEM_FOREGROUND || ev == EVENT_SYSTEM_MINIMIZEEND || ev == EVENT_OBJECT_SHOW;
+        Apply(heal);
     }
 
     static void Set(IntPtr h, int attr, int v) { DwmSetWindowAttribute(h, attr, ref v, 4); }
@@ -227,22 +249,28 @@ static class ZLyricsCorners
             if (rc.L <= mon.L + 2 && rc.T <= mon.T + 2 && rc.R >= mon.R - 2 && rc.B >= mon.B - 2) zoom = true;
         }
         bool want = !zoom && radius > 8;
+        bool restored = want && !wasWant;
+        wasWant = want;
+        if (restored) { lastSig = ""; ScheduleHeal(); }
+
         string sig = w + "x" + hh + (zoom ? "z" : "") + radius;
 
         bool lost = false;
-        if (want && heal)
+        if (want && (heal || restored || healBurst > 0))
         {
             IntPtr probe = CreateRectRgn(0, 0, 0, 0);
             lost = GetWindowRgn(h, probe) != 3;
             DeleteObject(probe);
-            int bd, cp;
+            int bd, cp, ncp;
             DwmGetWindowAttribute(h, DWMWA_BACKDROP, out bd, 4);
             DwmGetWindowAttribute(h, DWMWA_CORNER, out cp, 4);
-            if (bd != 1 || cp != 1) lost = true;
+            DwmGetWindowAttribute(h, DWMWA_NCRENDERING_POLICY, out ncp, 4);
+            if (bd != 1 || cp != 1 || ncp != 1) lost = true;
             var zero = new MARGINS();
             DwmExtendFrameIntoClientArea(h, ref zero);
         }
         if (sig == lastSig && !lost) return;
+        if (want && sig != lastSig) ScheduleHeal();
         lastSig = sig;
 
         if (!want)
