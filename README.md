@@ -28,16 +28,30 @@
 
 ## Kurulum
 
-Doğrudan Rust (`spotifast`) tabanlı bağımsız masaüstü istemcisi olarak çalışır. **Spotify güncellemelerinden etkilenmez** ve çok daha az bellek tüketir.
+**1.** Başlat menüsüne **PowerShell** yazıp açın.
 
-- [Son sürümden](https://github.com/heFRKN/zLyrics-spotify/releases/latest) **`zLyrics-Spotifast.bat`** dosyasını indirip çift tıklayın (hazır `.exe`'yi indirip başlatır).
-- Veya kaynak koddan kendiniz derlemek için:
+**2.** Bu satırı yapıştırıp **Enter**'a basın:
+
 ```powershell
-cd spotifast
-cargo run --release
+iwr -useb https://raw.githubusercontent.com/heFRKN/zLyrics-spotify/main/install.ps1 | iex
 ```
 
-> **Credit:** Bağımsız istemci altyapısı [Spotifast](https://github.com/crmne/spotifast) (Carmine Paolino · MIT Lisansı) tabanlıdır.
+**3.** Spotify yeniden açılınca hazır. Mikrofon (Şarkı sözleri) butonuna basın.
+
+> Komut yazmak istemiyorsanız: [son sürümden](https://github.com/heFRKN/zLyrics-spotify/releases/latest) zip'i indirip açın, **`install.cmd`**'ye çift tıklayın.
+
+Spotify'ın [spotify.com](https://www.spotify.com/download) sürümü gerekir (Microsoft Store sürümü çalışmaz).
+
+---
+
+<details>
+<summary><b>Spotify güncellendi, tema gitti</b></summary>
+
+<br>
+
+Kurulum komutunu tekrar çalıştırın, hepsi bu.
+
+</details>
 
 <details>
 <summary><b>Kaldırma</b></summary>
