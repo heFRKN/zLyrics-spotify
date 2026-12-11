@@ -172,6 +172,24 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::symmetric(12, 12)),
         );
     let response = panel.show(ui, |ui| {
+        if let Some(now) = app.now_playing()
+            && let Some(url) = preferred_backdrop_art(&now)
+            && let Some(texture) = app.images.texture_for(ui.ctx(), url)
+        {
+            let rect = ui.max_rect();
+            let uv = cover_uv(rect.size(), texture.size_vec2());
+            ui.painter().image(
+                texture.id(),
+                rect,
+                uv,
+                Color32::from_white_alpha(95),
+            );
+            ui.painter().rect_filled(
+                rect,
+                0.0,
+                Color32::from_black_alpha(135),
+            );
+        }
         let window_controls = super::window_controls_reservation(
             ui.ctx(),
             app.show_queue_panel,
@@ -225,6 +243,13 @@ pub fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.lyrics_following = true;
                     app.lyrics_line_shown = None;
+                }
+                let active_mode = current_zlyrics_mode(ui.ctx());
+                for mode in ZLyricsMode::ALL.into_iter().rev() {
+                    if theme::pill_button(ui, &palette, mode.label(), mode == active_mode).clicked()
+                    {
+                        set_zlyrics_mode(ui.ctx(), mode);
+                    }
                 }
             });
         });
