@@ -36,7 +36,8 @@ function Step($t) { Write-Host "`n> $t" -ForegroundColor Magenta }
 # exit yerine throw: "iwr | iex" ile çalışırken PowerShell penceresini kapatmasın
 function Fail($t) { Write-Host "`n  $t`n" -ForegroundColor Red; throw 'zLyrics: kurulum durduruldu / install aborted' }
 # Spicetify uyarıları stderr'e yazar; Windows PowerShell bunu katı modda hata sayıp betiği durdurur.
-function Spice { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & $Sp @args *> $null; $code = $LASTEXITCODE; $ErrorActionPreference = $old; return $code }
+# --bypass-admin: yönetici penceresinde Spicetify bu bayrak olmadan hiçbir komutu çalıştırmaz.
+function Spice { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & $Sp --bypass-admin @args *> $null; $code = $LASTEXITCODE; $ErrorActionPreference = $old; return $code }
 
 # Dosya kaynağı: betiğin yanı (sürüm zip'i), depo (geliştirme) ya da GitHub sürümü (indirilir, doğrulanır)
 $RepoPath = @{ 'zlyrics.js' = 'spicetify\dist\zlyrics.js'; 'user.css' = 'spicetify\dist\theme\user.css'; 'color.ini' = 'spicetify\dist\theme\color.ini'; 'ZLyricsCorners.cs' = 'spicetify\corners\ZLyricsCorners.cs' }
@@ -96,7 +97,8 @@ if (-not (Test-Path $Sp)) {
     [void](Spice config)   # varsayılan ayar dosyasını oluşturur
 }
 Say "Spicetify $(& $Sp --version)" 'Green'
-$SpUser = (& $Sp path userdata).Trim()
+$SpUser = "$(& $Sp --bypass-admin path userdata)".Trim()
+if ($LASTEXITCODE -ne 0 -or -not $SpUser) { Fail "Spicetify klasörü bulunamadı / Spicetify folder not found.`n  $SpUser" }
 
 # 3. zLyrics
 Step 'zLyrics'
@@ -107,7 +109,7 @@ Get-File 'color.ini' "$SpUser\Themes\zlyrics\color.ini"
 [void](Spice config extensions zlyrics.js current_theme zlyrics color_scheme zlyrics inject_css 1 replace_colors 1 check_spicetify_update 0)
 Say 'Spotify yamalanıyor, yeniden başlayacak / patching Spotify, it will restart...'
 # ilk kurulum: yedek + uygula · yeniden kurulum: uygula · Spotify güncellendiyse: eski yedeği yenile + uygula
-if ((Spice backup apply --bypass-admin -q) -ne 0 -and (Spice apply --bypass-admin -q) -ne 0 -and (Spice restore backup apply --bypass-admin -q) -ne 0) {
+if ((Spice backup apply -q) -ne 0 -and (Spice apply -q) -ne 0 -and (Spice restore backup apply -q) -ne 0) {
     Fail 'Spicetify uygulanamadı / could not apply. Spotify''ı kapatıp tekrar deneyin / close Spotify and try again.'
 }
 Say 'OK' 'Green'

@@ -10,8 +10,8 @@ Remove-Item "$env:LOCALAPPDATA\zlyrics" -Recurse -Force -ErrorAction SilentlyCon
 
 if (Test-Path $Sp) {
     $ErrorActionPreference = 'Continue'
-    $SpUser = (& $Sp path userdata).Trim()
-    & $Sp config extensions zlyrics.js- inject_css 0 replace_colors 0 *> $null   # tema devre dışı
+    $SpUser = (& $Sp --bypass-admin path userdata).Trim()
+    & $Sp --bypass-admin config extensions zlyrics.js- inject_css 0 replace_colors 0 *> $null   # tema devre dışı
     Remove-Item "$SpUser\Extensions\zlyrics.js" -ErrorAction SilentlyContinue
     Remove-Item "$SpUser\Themes\zlyrics" -Recurse -Force -ErrorAction SilentlyContinue
     & $Sp apply --bypass-admin -q *> $null
