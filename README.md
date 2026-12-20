@@ -49,7 +49,9 @@ Spotify'ın [spotify.com](https://www.spotify.com/download) sürümü gerekir (M
 
 <br>
 
-Kurulum komutunu tekrar çalıştırın, hepsi bu.
+Bir şey yapmanız gerekmez: kurulumla gelen koruyucu, güncellemeden kısa süre sonra temayı yeniden uygular (Spotify bir kez yeniden başlar).
+
+Koruyucu eklenmeden önce kurduysanız ya da tema birkaç dakika içinde dönmezse kurulum komutunu tekrar çalıştırın.
 
 </details>
 

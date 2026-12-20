@@ -1,11 +1,11 @@
-# zLyrics kaldırma / uninstall: eklentiyi, temayı ve köşe programını kaldırır. Spicetify'ın kendisine dokunmaz.
+# zLyrics kaldırma / uninstall: eklentiyi, temayı, güncelleme koruyucusunu ve köşe programını kaldırır. Spicetify'ın kendisine dokunmaz.
 #   iwr -useb https://raw.githubusercontent.com/heFRKN/zLyrics-spotify/main/uninstall.ps1 | iex
 #   Spotify'ı tamamen orijinaline döndürmek için ayrıca / to fully restore Spotify:  spicetify restore
 & {
 $Sp = "$env:LOCALAPPDATA\spicetify\spicetify.exe"
 
-Get-Process zlyrics-koseler -ErrorAction SilentlyContinue | Stop-Process -Force
-Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'zlyrics-spotify-koseler.lnk') -ErrorAction SilentlyContinue
+Get-Process zlyrics-koseler, zlyrics-koruyucu -ErrorAction SilentlyContinue | Stop-Process -Force
+foreach ($l in 'zlyrics-spotify-koseler.lnk', 'zlyrics-spotify-koruyucu.lnk') { Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) $l) -ErrorAction SilentlyContinue }
 Remove-Item "$env:LOCALAPPDATA\zlyrics" -Recurse -Force -ErrorAction SilentlyContinue
 
 if (Test-Path $Sp) {

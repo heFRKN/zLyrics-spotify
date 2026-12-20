@@ -7,7 +7,9 @@
 #   1. Spotify'ın spotify.com sürümü kurulu mu kontrol eder (Microsoft Store sürümü desteklenmez)
 #   2. Spicetify yoksa resmi son sürümünü kurar (github.com/spicetify/cli)
 #   3. zLyrics eklentisini ve temasını kurar, uygular (Spotify bir kez yeniden başlar)
-#   4. İsteğe bağlı: köşe programını kaynak koddan (ZLyricsCorners.cs) derler ve başlangıca ekler
+#   4. Küçük bir koruyucu ekler: Spotify güncellenip temayı silince kendiliğinden yeniden uygular
+#      Adds a small guard that re-applies the theme when a Spotify update removes it
+#   5. İsteğe bağlı: köşe programını kaynak koddan (ZLyricsCorners.cs) derler ve başlangıca ekler
 #
 # İndirilen her zLyrics dosyası aşağıdaki SHA-256 özetleriyle doğrulanır; tutmazsa hiçbir şey kurulmaz.
 # Yönetici izni gerekmez. Hiçbir yere veri gönderilmez.
@@ -102,6 +104,7 @@ if ($LASTEXITCODE -ne 0 -or -not $SpUser) { Fail "Spicetify klasörü bulunamad�
 
 # 3. zLyrics
 Step 'zLyrics'
+Get-Process zlyrics-koruyucu -ErrorAction SilentlyContinue | Stop-Process -Force   # kurulumla çakışmasın
 New-Item -ItemType Directory -Force "$SpUser\Extensions", "$SpUser\Themes\zlyrics" | Out-Null
 Get-File 'zlyrics.js' "$SpUser\Extensions\zlyrics.js"
 Get-File 'user.css' "$SpUser\Themes\zlyrics\user.css"
@@ -114,13 +117,129 @@ if ((Spice backup apply -q) -ne 0 -and (Spice apply -q) -ne 0 -and (Spice restor
 }
 Say 'OK' 'Green'
 
-# 4. Köşeler (isteğe bağlı)
+# C# derleyicisi Windows'la gelir; küçük programlar kaynak koddan bu bilgisayarda derlenir
+$csc = Get-ChildItem "$env:WINDIR\Microsoft.NET\Framework64\v4*\csc.exe", "$env:WINDIR\Microsoft.NET\Framework\v4*\csc.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+
+# 4. Güncelleme koruyucusu
+Step 'Güncelleme koruyucusu / update guard'
+$GuardSource = @'
+// zLyrics koruyucusu: Spotify güncellenince silinen temayı Spicetify ile yeniden uygular.
+// 3 sn'de bir tek bir dosyanın varlığına bakar (xpui.spa: yalnızca yamasız Spotify'da bulunur).
+// Yalnızca Spotify sürümü, Spicetify yedeğinin sürümünden farklıysa çalışır; elle yapılan
+// "spicetify restore" geri alınmaz. Kullanım: zlyrics-koruyucu.exe <spicetify ayar klasörü>
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+static class ZLyricsGuard
+{
+    static readonly string Spotify = Path.Combine(Environment.GetEnvironmentVariable("APPDATA"), "Spotify");
+    static readonly string Spa = Path.Combine(Spotify, "Apps", "xpui.spa");
+    static readonly string Cli = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "spicetify", "spicetify.exe");
+    static string config;
+
+    static void Main(string[] args)
+    {
+        bool created;
+        using (var mutex = new Mutex(true, "zLyricsGuard", out created))
+        {
+            if (!created || args.Length == 0) return;
+            config = Path.Combine(args[0], "config-xpui.ini");
+            string last = "", failed = "";
+            int stable = 0;
+            while (true)
+            {
+                Thread.Sleep(3000);
+                try
+                {
+                    string version = File.Exists(Spa) ? UpdatedVersion() : null;
+                    if (version == null || version == failed) { stable = 0; continue; }
+                    // güncelleme dosyaları yazmayı bitirsin: 4 kontrol boyunca değişmemeli
+                    var f = new FileInfo(Spa);
+                    string sig = version + f.Length + "/" + f.LastWriteTimeUtc.Ticks;
+                    stable = sig == last ? stable + 1 : 0;
+                    last = sig;
+                    if (stable < 4 || Process.GetProcessesByName("spicetify").Length > 0) continue;
+                    stable = 0;
+                    bool ok = Reapply();
+                    Log(version + (ok ? " uygulandı / applied" : " uygulanamadı / failed"));
+                    if (!ok) failed = version; // aynı sürümde durmadan denenmez (sonraki oturumda bir daha)
+                }
+                catch { stable = 0; }
+            }
+        }
+    }
+
+    // Spotify son yamadan sonra güncellendiyse yeni sürümü, değilse null
+    static string UpdatedVersion()
+    {
+        string ini = File.ReadAllText(config);
+        if (!ini.Contains("zlyrics")) return null;
+        var backup = Regex.Match(ini, @"\[Backup\][^\[]*?^version[ \t]*=[ \t]*(\S+)", RegexOptions.Multiline);
+        var now = Regex.Match(File.ReadAllText(Path.Combine(Spotify, "prefs")), "app\\.last-launched-version=\"([^\"]+)\"");
+        if (!backup.Success || !now.Success || backup.Groups[1].Value == now.Groups[1].Value) return null;
+        // yeni Spotify bir kez açılmış olmalı: Spicetify sürümü prefs dosyasından okur
+        string exe = FileVersionInfo.GetVersionInfo(Path.Combine(Spotify, "Spotify.exe")).FileVersion;
+        return !string.IsNullOrEmpty(exe) && now.Groups[1].Value.StartsWith(exe + ".") ? now.Groups[1].Value : null;
+    }
+
+    static bool Reapply()
+    {
+        if (Try()) return true;
+        Run("update"); // eski Spicetify yeni Spotify'ı tanımıyor olabilir
+        return Try();
+    }
+
+    static bool Try()
+    {
+        return Run("backup apply") || Run("apply") || Run("restore backup apply");
+    }
+
+    static bool Run(string command)
+    {
+        var info = new ProcessStartInfo(Cli, "--bypass-admin -q " + command);
+        info.UseShellExecute = false; info.CreateNoWindow = true; info.RedirectStandardInput = true;
+        using (var p = Process.Start(info))
+        {
+            p.StandardInput.Close();
+            if (!p.WaitForExit(300000)) { try { p.Kill(); } catch { } return false; }
+            return p.ExitCode == 0 && !File.Exists(Spa);
+        }
+    }
+
+    static void Log(string text)
+    {
+        try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "guard.log"), DateTime.Now.ToString("s") + " " + text + "\r\n"); }
+        catch { }
+    }
+}
+'@
+$gd = "$env:LOCALAPPDATA\zlyrics\guard"
+$guard = "$gd\zlyrics-koruyucu.exe"
+if ($csc) {
+    New-Item -ItemType Directory -Force $gd | Out-Null
+    [IO.File]::WriteAllText("$gd\ZLyricsGuard.cs", $GuardSource, (New-Object Text.UTF8Encoding $true))
+    & $csc.FullName /nologo /optimize /target:winexe /out:"$guard" "$gd\ZLyricsGuard.cs" | Out-Null
+}
+if (-not $csc -or $LASTEXITCODE -ne 0 -or -not (Test-Path $guard)) {
+    Say 'Koruyucu derlenemedi, atlandı: Spotify güncellenince kurulumu tekrar çalıştırın.' 'Yellow'
+    Say 'Could not compile, skipped: run this installer again after a Spotify update.' 'Yellow'
+} else {
+    $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'zlyrics-spotify-koruyucu.lnk'
+    $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+    $sc.TargetPath = $guard; $sc.Arguments = "`"$SpUser`""; $sc.WorkingDirectory = $gd; $sc.Description = 'zLyrics: Spotify güncellenince temayı yeniden uygular'; $sc.Save()
+    Start-Process $lnk
+    Say 'OK' 'Green'
+}
+
+# 5. Köşeler (isteğe bağlı)
 Step 'Pencere köşeleri / window corners (isteğe bağlı / optional)'
 Say 'Spotify penceresini yuvarlatan küçük program; boştayken işlemci kullanmaz. Kaynak koddan derlenir.'
 Say 'Small program that rounds the Spotify window; idle when nothing changes. Compiled from source.'
 $ans = if ($env:ZLYRICS_CORNERS) { $env:ZLYRICS_CORNERS } else { Read-Host 'Kurulsun mu? / Install? (e/y = evet/yes, h/n = hayır/no)' }
 if ($ans -match '^(e|y)') {
-    $csc = Get-ChildItem "$env:WINDIR\Microsoft.NET\Framework64\v4*\csc.exe", "$env:WINDIR\Microsoft.NET\Framework\v4*\csc.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $csc) {
         Say '.NET Framework derleyicisi yok, atlandı / compiler not found, skipped.' 'Yellow'
     } else {
