@@ -16,7 +16,7 @@
 # Every downloaded file is verified with the SHA-256 hashes below. No admin rights needed. Nothing is sent anywhere.
 
 # <surum>
-$Version = '1.2.0'
+$Version = '1.2.1'
 $Hashes = @{
     'zlyrics.js' = '161952B1D303030AA0CB7B604B8F8FB3536D98A63AA56C022D8BD040B87A2A19'
     'user.css' = '8DADDF7262310CF1A1BDC28FA5E913B8D79035CAD9501FB40084AA03528F00E3'
